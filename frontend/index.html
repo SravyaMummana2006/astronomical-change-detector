@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Astronomical Change Detection Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+
+<body class="bg-gray-900 text-white min-h-screen p-8">
+
+    <div class="max-w-6xl mx-auto">
+
+        <h1 class="text-4xl font-bold text-center mb-6">
+            🚀 Astronomical Change Detection Dashboard
+        </h1>
+
+        <div class="text-center mb-6">
+            <button onclick="fetchData()" 
+                class="bg-blue-600 hover:bg-blue-700 px-6 py-2 rounded-lg font-semibold">
+                Analyze Sky Data
+            </button>
+
+            <button onclick="downloadCSV()" 
+                class="bg-green-600 hover:bg-green-700 px-6 py-2 rounded-lg font-semibold ml-4">
+                Download Ranked Data
+            </button>
+        </div>
+
+        <!-- Chart Section -->
+        <div class="bg-gray-800 p-4 rounded-xl mb-8">
+            <canvas id="changeChart"></canvas>
+        </div>
+
+        <!-- Table Section -->
+        <div class="bg-gray-800 rounded-xl overflow-x-auto">
+            <table class="w-full text-sm text-left">
+                <thead class="bg-gray-700 text-gray-200">
+                    <tr>
+                        <th class="p-3">Rank</th>
+                        <th class="p-3">Object ID</th>
+                        <th class="p-3">Luminosity Change</th>
+                        <th class="p-3">Confidence</th>
+                        <th class="p-3">Explanation</th>
+                    </tr>
+                </thead>
+                <tbody id="resultsTable"></tbody>
+            </table>
+        </div>
+
+    </div>
+
+<script>
+
+let fullData = [];
+let chart;
+
+async function fetchData() {
+
+    try {
+        const response = await fetch("http://127.0.0.1:8000/analyze");
+        let data = await response.json();
+
+        fullData = data;
+        updateDashboard(data);
+
+    } catch (error) {
+        alert("Backend not running! Start FastAPI server.");
+        console.error(error);
+    }
+}
+
+function updateDashboard(data) {
+
+    const table = document.getElementById("resultsTable");
+    table.innerHTML = "";
+
+    const labels = [];
+    const values = [];
+
+    data.forEach(item => {
+
+        const row = document.createElement("tr");
+        row.className = "border-b border-gray-700";
+
+        // Confidence Color Coding
+        let confidenceColor = "text-green-400";
+        let badge = "✓";
+
+        if(item.confidence_level === "High") {
+            confidenceColor = "text-red-400 font-bold";
+            badge = "🔥";
+        } else if(item.confidence_level === "Medium") {
+            confidenceColor = "text-yellow-400 font-bold";
+            badge = "⚡";
+        }
+
+        row.innerHTML = `
+            <td class="p-3 font-bold">${item.rank}</td>
+            <td class="p-3">${item.object_id}</td>
+            <td class="p-3">${item.brightness_change}</td>
+            <td class="p-3 ${confidenceColor}">
+                ${badge} ${item.confidence_level}
+            </td>
+            <td class="p-3">${item.explanation}</td>
+        `;
+
+        table.appendChild(row);
+
+        labels.push(item.object_id);
+        values.push(item.confidence_score);
+    });
+
+    renderChart(labels, values);
+}
+
+function renderChart(labels, values) {
+
+    const ctx = document.getElementById("changeChart");
+
+    if(chart) chart.destroy();
+
+    chart = new Chart(ctx, {
+        type: "bar",
+        data: {
+            labels: labels,
+            datasets: [{
+                label: "Confidence Score",
+                data: values,
+                backgroundColor: values.map(v =>
+                    v > 50 ? "rgba(255,80,80,0.8)" :
+                    v > 20 ? "rgba(255,200,0,0.8)" :
+                    "rgba(0,255,150,0.8)"
+                )
+            }]
+        },
+        options: {
+            plugins: {
+                legend: {
+                    labels: { color: "white" }
+                }
+            },
+            scales: {
+                x: { ticks: { color: "white" } },
+                y: { ticks: { color: "white" } }
+            }
+        }
+    });
+}
+
+function downloadCSV() {
+
+    if(fullData.length === 0) {
+        alert("No data to download!");
+        return;
+    }
+
+    const headers = Object.keys(fullData[0]);
+    const rows = fullData.map(obj => headers.map(h => obj[h]));
+
+    let csvContent =
+        headers.join(",") + "\n" +
+        rows.map(e => e.join(",")).join("\n");
+
+    const blob = new Blob([csvContent], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "ranked_astronomical_changes.csv";
+    a.click();
+}
+
+</script>
+
+</body>
+</html>
